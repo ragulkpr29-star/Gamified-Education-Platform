@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GreenTech Academy - Pro Logic Lab</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.292.0",
+            "three": "https://esm.sh/three@0.160.0",
+            "three/examples/jsm/controls/OrbitControls.js": "https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js"
+        }
+    }
+    </script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        glass: "rgba(255, 255, 255, 0.05)",
+                        glassBorder: "rgba(255, 255, 255, 0.1)",
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .animate-draw { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 3s ease-out forwards; }
+        @keyframes draw { to { stroke-dashoffset: 0; } }
+        
+        .animate-fade-in { animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        
+        .animate-pulse-glow { animation: pulseGlow 2s infinite; }
+        @keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); } 50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.9); } }
+        
+        body { 
+            background-color: #030712; 
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(16, 185, 129, 0.08), transparent 25%), 
+                radial-gradient(circle at 85% 30%, rgba(59, 130, 246, 0.08), transparent 25%);
+            color: #e2e8f0; 
+            font-family: 'Outfit', sans-serif;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+        
+        /* Glassmorphism Utilities */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .glass-card {
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease;
+        }
+        .glass-card:hover {
+            border-color: rgba(56, 189, 248, 0.3);
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.1);
+            transform: translateY(-2px);
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { 
+            Cpu, Code, Calculator, Zap, Trophy, Play, RotateCcw, 
+            CheckCircle, Terminal, BookOpen, Activity, ArrowRight,
+            Wind, Droplets, Sun, ArrowLeft, Binary, Minus, Plus, RefreshCw
+        } from 'lucide-react';
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+        // --- DATA ---
+
+        const TOPICS = [
+            { id: 'digital', title: 'Digital Electronics', icon: <Cpu className="w-6 h-6" />, color: 'from-blue-600 to-cyan-500', description: 'Logic Gates, Flip-Flops & Binary Arithmetic.' },
+            { id: 'web', title: 'Web Programming', icon: <Code className="w-6 h-6" />, color: 'from-purple-600 to-pink-500', description: 'Full Stack Basics: HTML, CSS, & JS.' },
+            { id: 'math', title: 'Mathematics', icon: <Calculator className="w-6 h-6" />, color: 'from-emerald-600 to-teal-500', description: 'Applied Environmental Calculus.' },
+        ];
+
+        const COMPONENT_SPECS = {
+            // Logic Gates
+            AND: { type: 'gate', name: '7408 AND Gate', ic: '7408', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                   desc: "Output is HIGH only when BOTH inputs are HIGH.",
+                   table: [{i:[0,0],o:0, exp:"0 & 0 = 0"},{i:[0,1],o:0, exp:"0 & 1 = 0"},{i:[1,0],o:0, exp:"1 & 0 = 0"},{i:[1,1],o:1, exp:"1 & 1 = 1 (True)"}] },
+            OR:  { type: 'gate', name: '7432 OR Gate',  ic: '7432', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                   desc: "Output is HIGH if ANY input is HIGH.",
+                   table: [{i:[0,0],o:0, exp:"0 | 0 = 0"},{i:[0,1],o:1, exp:"0 | 1 = 1"},{i:[1,0],o:1, exp:"1 | 0 = 1"},{i:[1,1],o:1, exp:"1 | 1 = 1"}] },
+            NOT: { type: 'gate', name: '7404 NOT Gate',  ic: '7404', pins: { vcc: 14, gnd: 7, in1: 1, in2: null, out: 2 }, 
+                   desc: "Inverts the input signal.",
+                   table: [{i:[0],o:1, exp:"!0 = 1"},{i:[1],o:0, exp:"!1 = 0"}] },
+            NAND:{ type: 'gate', name: '7400 NAND Gate',ic: '7400', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                   desc: "AND gate followed by NOT. Low only if both High.",
+                   table: [{i:[0,0],o:1, exp:"!(0&0) = 1"},{i:[0,1],o:1, exp:"!(0&1) = 1"},{i:[1,0],o:1, exp:"!(1&0) = 1"},{i:[1,1],o:0, exp:"!(1&1) = 0"}] },
+            NOR: { type: 'gate', name: '7402 NOR Gate', ic: '7402', pins: { vcc: 14, gnd: 7, in1: 2, in2: 3, out: 1 }, 
+                   desc: "OR gate followed by NOT. High only if both Low.",
+                   table: [{i:[0,0],o:1, exp:"!(0|0) = 1"},{i:[0,1],o:0, exp:"!(0|1) = 0"},{i:[1,0],o:0, exp:"!(1|0) = 0"},{i:[1,1],o:0, exp:"!(1|1) = 0"}] },
+            XOR: { type: 'gate', name: '7486 XOR Gate', ic: '7486', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                   desc: "Exclusive OR. High if inputs are different.",
+                   table: [{i:[0,0],o:0, exp:"Same = 0"},{i:[0,1],o:1, exp:"Diff = 1"},{i:[1,0],o:1, exp:"Diff = 1"},{i:[1,1],o:0, exp:"Same = 0"}] },
+            
+            // Flip Flops
+            SR: { type: 'ff', name: 'SR Latch', ic: '74279', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                  desc: "Set-Reset Latch. S sets output to 1, R resets to 0.",
+                  table: [{i:[0,0],o:0, exp:"Hold State"},{i:[0,1],o:0, exp:"Reset (Q=0)"},{i:[1,0],o:1, exp:"Set (Q=1)"},{i:[1,1],o:0, exp:"Invalid State"}] },
+            JK: { type: 'ff', name: 'JK Flip-Flop', ic: '7473', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                  desc: "Universal FF. Toggles when both inputs are 1.",
+                  table: [{i:[0,0],o:0, exp:"Hold"},{i:[0,1],o:0, exp:"Reset"},{i:[1,0],o:1, exp:"Set"},{i:[1,1],o:1, exp:"Toggle Mode"}] },
+            D:  { type: 'ff', name: 'D Flip-Flop', ic: '7474', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                  desc: "Data Latch. Output follows Input D when enabled.",
+                  table: [{i:[0,0],o:0, exp:"D=0 -> Q=0"},{i:[0,1],o:0, exp:"Clock Low (Hold)"},{i:[1,0],o:1, exp:"D=1 -> Q=1"},{i:[1,1],o:1, exp:"Clock Low (Hold)"}] },
+            T:  { type: 'ff', name: 'T Flip-Flop', ic: 'GEN', pins: { vcc: 14, gnd: 7, in1: 1, in2: 2, out: 3 }, 
+                  desc: "Toggle Flip-Flop. Inverts state if T=1.",
+                  table: [{i:[0,0],o:0, exp:"No Change"},{i:[1,0],o:1, exp:"Toggle State"}] }
+        };
+
+        const WEB_DATA = {
+            HTML: {
+                title: 'HTML5 Structure',
+                color: 'text-orange-500',
+                examples: [
+                { id: 'h1', title: 'Headings', code: '<h1>Main Title</h1>\n<h2>Subtitle</h2>', desc: 'Defines content hierarchy.' },
+                { id: 'p', title: 'Paragraphs', code: '<p>This is a text block.</p>', desc: 'Basic text container.' },
+                { id: 'btn', title: 'Buttons', code: '<button class="btn">Submit</button>', desc: 'Clickable UI element.' },
+                { id: 'img', title: 'Images', code: '<img src="https://lucide.dev/logo.svg" width="50" />', desc: 'Embeds graphics.' },
+                { id: 'list', title: 'Lists', code: '<ul>\n  <li>Solar</li>\n  <li>Wind</li>\n</ul>', desc: 'Unordered list.' },
+                { id: 'table', title: 'Tables', code: '<table border="1">\n <tr><td>Volts</td><td>5V</td></tr>\n</table>', desc: 'Data presentation.' },
+                { id: 'input', title: 'Inputs', code: '<input type="text" placeholder="Enter Name" />', desc: 'User data field.' },
+                { id: 'div', title: 'Div Container', code: '<div style="border:1px solid red; padding:10px">Content</div>', desc: 'Generic section.' }
+                ],
+                quiz: [
+                { q: "Which tag is the root of an HTML document?", opts: ["<html>", "<root>", "<base>", "<doc>"], a: 0 },
+                { q: "Which attribute specifies image URL?", opts: ["link", "src", "href", "url"], a: 1 },
+                { q: "What creates a numbered list?", opts: ["<ul>", "<ol>", "<li>", "<list>"], a: 1 },
+                { q: "Which tag creates a hyperlink?", opts: ["<link>", "<a>", "<href>", "<url>"], a: 1 }
+                ]
+            },
+            CSS: {
+                title: 'CSS3 Styling',
+                color: 'text-blue-500',
+                examples: [
+                { id: 'col', title: 'Colors', code: '<div style="color: #38bdf8">Neon Text</div>', desc: 'Sets text color.' },
+                { id: 'bg', title: 'Backgrounds', code: '<div style="background: #0f172a; padding: 10px; border: 1px solid #334155">Dark Box</div>', desc: 'Sets background.' },
+                { id: 'flex', title: 'Flexbox', code: '<div style="display:flex; gap:10px">\n <div style="background:red; width:20px; height:20px"></div>\n <div style="background:blue; width:20px; height:20px"></div>\n</div>', desc: 'Layout model.' },
+                { id: 'grid', title: 'Grid Layout', code: '<div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px">\n <div style="background:red">A</div>\n <div style="background:blue">B</div>\n</div>', desc: '2D Layout system.' },
+                { id: 'border', title: 'Borders', code: '<div style="border: 2px dashed lime; padding: 5px">Border</div>', desc: 'Element outline.' },
+                { id: 'shadow', title: 'Shadows', code: '<div style="box-shadow: 5px 5px 0px purple; background: white; color:black">Shadow</div>', desc: 'Depth effects.' },
+                { id: 'radius', title: 'Border Radius', code: '<div style="width:50px; height:50px; background:orange; border-radius:50%"></div>', desc: 'Rounded corners.' }
+                ],
+                quiz: [
+                { q: "What does CSS stand for?", opts: ["Computer Style Sheets", "Cascading Style Sheets", "Creative Style System"], a: 1 },
+                { q: "Which property changes text color?", opts: ["text-color", "font-color", "color"], a: 2 },
+                { q: "How do you select an element with id 'demo'?", opts: ["#demo", ".demo", "demo", "*demo"], a: 0 },
+                { q: "Which property controls text size?", opts: ["font-style", "text-size", "font-size", "text-style"], a: 2 }
+                ]
+            },
+            JS: {
+                title: 'JavaScript Logic',
+                color: 'text-yellow-500',
+                examples: [
+                { id: 'alert', title: 'Alert', code: '<button onclick="alert(\'System Ready\')">Check Status</button>', desc: 'Popup message.' },
+                { id: 'math', title: 'Math Random', code: '<script>document.write("Energy: " + Math.floor(Math.random()*100) + "%")<\/script>', desc: 'Random calculations.' },
+                { id: 'date', title: 'Date Object', code: '<button onclick="this.innerText = new Date().toLocaleTimeString()">Get Time</button>', desc: 'Time functions.' },
+                { id: 'var', title: 'Variables', code: '<script>let x = 10; let y = 5; document.write("Total: " + (x+y))<\/script>', desc: 'Data storage.' },
+                { id: 'cond', title: 'Conditionals', code: '<script>let v = 5; document.write(v > 3 ? "High Voltage" : "Low Voltage")<\/script>', desc: 'If/Else logic.' },
+                { id: 'loop', title: 'Loops', code: '<script>for(let i=0; i<3; i++) document.write("* ")<\/script>', desc: 'Repetition.' },
+                { id: 'style', title: 'DOM Style', code: '<button onclick="this.style.background=\'red\'">Click to Red</button>', desc: 'Changing CSS via JS.' }
+                ],
+                quiz: [
+                { q: "Inside which HTML element do we put JavaScript?", opts: ["<js>", "<script>", "<javascript>"], a: 1 },
+                { q: "How do you write 'Hello World' in an alert box?", opts: ["alert('Hello World')", "msg('Hello World')", "msgBox('Hello World')"], a: 0 },
+                { q: "How do you create a function?", opts: ["function myFunction()", "def myFunction()", "func myFunction()"], a: 0 },
+                { q: "How do you call a function named 'myFunc'?", opts: ["call myFunc()", "myFunc()", "run myFunc()"], a: 1 }
+                ]
+            }
+        };
+
+        // --- 3D IC COMPONENT ---
+        const LogicGate3D = ({ icModel }) => {
+            const mountRef = useRef(null);
+            useEffect(() => {
+                const mount = mountRef.current;
+                if(!mount) return;
+                const scene = new THREE.Scene();
+                scene.background = null; 
+                const camera = new THREE.PerspectiveCamera(40, mount.clientWidth / mount.clientHeight, 0.1, 100);
+                camera.position.set(4, 4, 4);
+                const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(mount.clientWidth, mount.clientHeight);
+                mount.appendChild(renderer.domElement);
+                const controls = new OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.autoRotate = true;
+
+                scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+                const dirLight = new THREE.DirectionalLight(0x38bdf8, 2);
+                dirLight.position.set(5, 10, 7);
+                scene.add(dirLight);
+                const rimLight = new THREE.SpotLight(0x10b981, 3);
+                rimLight.position.set(-5, 0, -5);
+                scene.add(rimLight);
+
+                // IC Package (DIP-14)
+                const bodyMat = new THREE.MeshStandardMaterial({ 
+                    color: 0x1e293b, 
+                    roughness: 0.3, 
+                    metalness: 0.1 
+                });
+                const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.6, 1.2), bodyMat);
+                scene.add(body);
+
+                // Pins
+                const pinGeo = new THREE.BoxGeometry(0.1, 0.8, 0.1);
+                const pinMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9, roughness: 0.1 });
+                for (let i = 0; i < 7; i++) {
+                const p1 = new THREE.Mesh(pinGeo, pinMat); p1.position.set(-1.0 + (i * 0.35), -0.4, 0.6); p1.rotation.x = -0.5; body.add(p1);
+                const p2 = new THREE.Mesh(pinGeo, pinMat); p2.position.set(-1.0 + (i * 0.35), -0.4, -0.6); p2.rotation.x = 0.5; body.add(p2);
+                }
+                
+                // Label
+                const canvas = document.createElement('canvas'); canvas.width=128; canvas.height=64;
+                const ctx = canvas.getContext('2d'); 
+                ctx.fillStyle='#1e293b'; ctx.fillRect(0,0,128,64);
+                ctx.fillStyle='#cbd5e1'; ctx.font='bold 24px monospace'; ctx.fillText(icModel, 20, 40);
+                const label = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
+                label.rotation.x = -Math.PI/2; label.position.y = 0.31; body.add(label);
+
+                const animate = () => { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); };
+                animate();
+                return () => { if(mount) mount.removeChild(renderer.domElement); };
+            }, [icModel]);
+            return <div ref={mountRef} className="w-full h-48 rounded-lg" />;
+        };
+
+        // --- REALISTIC BREADBOARD TRAINER ---
+        const TrainerKit = ({ componentKey, onComplete }) => {
+            const [step, setStep] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const spec = COMPONENT_SPECS[componentKey];
+            const [ledState, setLedState] = useState(false);
+            const [switchA, setSwitchA] = useState(false);
+            const [switchB, setSwitchB] = useState(false);
+            const [animRow, setAnimRow] = useState(-1); 
+
+            const getPinPos = (pin) => {
+                const PIN_START_X = 226;
+                const PIN_END_X = 374;
+                const PIN_STEP = (PIN_END_X - PIN_START_X) / 6;
+                const PIN_Y_TOP = 165; 
+                const PIN_Y_BOTTOM = 235;
+                let x = 0; let y = 0;
+                if (pin >= 1 && pin <= 7) {
+                    const index = pin - 1; x = PIN_START_X + (index * PIN_STEP); y = PIN_Y_BOTTOM;
+                } else if (pin >= 8 && pin <= 14) {
+                    const index = 14 - pin; x = PIN_START_X + (index * PIN_STEP); y = PIN_Y_TOP;
+                }
+                return { x, y };
+            };
+
+            const POS_VCC_SRC = { x: 700, y: 50 };
+            const POS_GND_SRC = { x: 700, y: 350 };
+            const POS_SW_A = { x: 100, y: 280 };
+            const POS_SW_B = { x: 180, y: 280 };
+            const POS_LED = { x: 720, y: 200 };
+
+            const steps = [
+                { id: 0, text: "Initialize: Place IC in Socket" },
+                { id: 1, text: `Wire Pin ${spec.pins.gnd} to Ground (GND)` },
+                { id: 2, text: `Wire Pin ${spec.pins.vcc} to Power (+5V)` },
+                { id: 3, text: `Connect Switch A to Pin ${spec.pins.in1}` },
+                { id: 4, text: spec.pins.in2 ? `Connect Switch B to Pin ${spec.pins.in2}` : "Single Input - Skip Sw B" },
+                { id: 5, text: `Connect Output Pin ${spec.pins.out} to LED` },
+                { id: 6, text: "Circuit Live: Analyzing Logic..." },
+            ];
+
+            useEffect(() => {
+                let t;
+                if (isPlaying && step < steps.length) {
+                    t = setTimeout(() => setStep(s => s + 1), 2000);
+                } else if (step === steps.length) {
+                    setIsPlaying(false);
+                    onComplete();
+                }
+                return () => clearTimeout(t);
+            }, [isPlaying, step]);
+
+            useEffect(() => {
+                if (step < 6) return;
+                const a = switchA ? 1 : 0;
+                const b = switchB ? 1 : 0;
+                const row = spec.table.find(r => {
+                    if (spec.pins.in2) return r.i[0]===a && r.i[1]===b;
+                    return r.i[0]===a;
+                });
+                if (row) setLedState(row.o === 1);
+            }, [switchA, switchB, step, spec]);
+
+            useEffect(() => {
+                if (step === 6 && !isPlaying) {
+                    const interval = setInterval(() => {
+                        setAnimRow(prev => (prev + 1) % spec.table.length);
+                    }, 2000);
+                    return () => clearInterval(interval);
+                }
+            }, [step, isPlaying, spec.table.length]);
+
+            useEffect(() => {
+                if (animRow !== -1 && step === 6) {
+                    const row = spec.table[animRow];
+                    setSwitchA(row.i[0] === 1);
+                    if (spec.pins.in2) setSwitchB(row.i[1] === 1);
+                }
+            }, [animRow, step, spec]);
+
+            const Wire = ({ from, to, color, show }) => {
+                if (!show) return null;
+                const cp1 = { x: from.x, y: from.y + (from.y > 200 ? 50 : -50) };
+                const cp2 = { x: to.x, y: to.y + (to.y > 200 ? 50 : -50) };
+                const d = `M ${from.x} ${from.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${to.x} ${to.y}`;
+                return (
+                <g>
+                    <path d={d} stroke="rgba(255,255,255,0.1)" strokeWidth="6" fill="none" />
+                    <path d={d} stroke={color} strokeWidth="4" fill="none" className="animate-draw" style={{filter: 'drop-shadow(0 0 4px ' + color + ')'}} />
+                    <circle cx={from.x} cy={from.y} r="4" fill="#e2e8f0" />
+                    <circle cx={to.x} cy={to.y} r="4" fill="#e2e8f0" />
+                </g>
+                );
+            };
+
+            return (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="lg:col-span-2 glass-panel p-4 rounded-2xl relative overflow-hidden border border-white/10">
+                        <div className="bg-[#1e293b] rounded-lg p-4 relative min-h-[450px] shadow-inner select-none border border-slate-700/50">
+                            <div className="absolute top-4 right-4 w-32 h-24 bg-slate-800 rounded border border-slate-600 flex flex-col items-center justify-center shadow-lg z-10">
+                                <span className="text-emerald-400 font-mono font-bold text-xs mb-1 tracking-wider">PWR 5.0V</span>
+                                <div className="flex gap-4">
+                                    <div className="flex flex-col items-center"><div className="w-6 h-6 rounded-full border-2 border-red-500 bg-red-600/50 shadow-[0_0_10px_red]"></div><span className="text-[9px] text-slate-400 mt-1 font-mono">+5V</span></div>
+                                    <div className="flex flex-col items-center"><div className="w-6 h-6 rounded-full border-2 border-blue-500 bg-blue-600/50 shadow-[0_0_10px_blue]"></div><span className="text-[9px] text-slate-400 mt-1 font-mono">GND</span></div>
+                                </div>
+                                <div className={`w-1.5 h-1.5 rounded-full mt-2 ${step >= 6 ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]' : 'bg-red-900'}`}></div>
+                            </div>
+
+                            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[500px] h-[180px] bg-[#e2e8f0] rounded shadow-2xl border-t-4 border-b-4 border-[#cbd5e1] flex flex-col justify-between py-2 z-0">
+                                <div className="h-2 border-b border-red-400/50 mx-2"></div><div className="h-2 border-b border-blue-400/50 mx-2 mb-2"></div>
+                                <div className="h-4 bg-[#cbd5e1] inner-shadow border-t border-b border-slate-400 my-auto"></div>
+                                <div className="h-2 border-t border-red-400/50 mx-2 mt-2"></div><div className="h-2 border-t border-blue-400/50 mx-2"></div>
+                                <div className="absolute inset-0 grid grid-cols-[repeat(20,1fr)] grid-rows-5 gap-1 p-4 pointer-events-none opacity-40">
+                                    {[...Array(100)].map((_,i) => <div key={i} className="bg-[#0f172a] rounded-full w-1 h-1 m-auto"></div>)}
+                                </div>
+                            </div>
+
+                            <div className={`absolute left-[300px] top-[200px] transform -translate-x-[50%] -translate-y-[50%] transition-all duration-700 z-10 ${step > 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-150'}`}>
+                                <div className="w-48 h-16 bg-[#111827] rounded flex justify-between px-2 items-center shadow-2xl border border-gray-700 relative">
+                                    <div className="absolute left-[-4px] top-1/2 -translate-y-1/2 w-2 h-4 bg-[#333] rounded-r"></div>
+                                    <span className="text-gray-400 font-mono text-sm tracking-widest z-10">{spec.ic}</span>
+                                    <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:4px_4px]"></div>
+                                    <div className="absolute -top-1 w-full flex justify-between px-4">{[...Array(7)].map((_,i) => <div key={i} className="w-3 h-2 bg-gray-400 rounded-sm"></div>)}</div>
+                                    <div className="absolute -bottom-1 w-full flex justify-between px-4">{[...Array(7)].map((_,i) => <div key={i} className="w-3 h-2 bg-gray-400 rounded-sm"></div>)}</div>
+                                </div>
+                            </div>
+
+                            <div className="absolute bottom-8 left-12 flex gap-6 z-10">
+                                <div className="flex flex-col items-center group">
+                                    <div className={`w-12 h-20 bg-slate-700 rounded shadow-lg border-2 border-slate-600 relative transition-all duration-300 ${switchA ? 'bg-emerald-900 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)]' : ''}`}>
+                                        <div className={`w-full h-1/2 bg-slate-600 absolute ${switchA ? 'bottom-0' : 'top-0'} transition-all border-y border-black/50`}></div>
+                                    </div>
+                                    <span className="font-mono font-bold text-xs mt-2 text-emerald-400 group-hover:text-white transition-colors">SW_A ({switchA?1:0})</span>
+                                </div>
+                                {spec.pins.in2 && (
+                                    <div className="flex flex-col items-center group">
+                                        <div className={`w-12 h-20 bg-slate-700 rounded shadow-lg border-2 border-slate-600 relative transition-all duration-300 ${switchB ? 'bg-emerald-900 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)]' : ''}`}>
+                                            <div className={`w-full h-1/2 bg-slate-600 absolute ${switchB ? 'bottom-0' : 'top-0'} transition-all border-y border-black/50`}></div>
+                                        </div>
+                                        <span className="font-mono font-bold text-xs mt-2 text-emerald-400 group-hover:text-white transition-colors">SW_B ({switchB?1:0})</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="absolute top-1/2 right-12 -translate-y-1/2 flex flex-col items-center z-10">
+                                <div className={`w-20 h-20 rounded-full border-4 flex items-center justify-center transition-all duration-300 ${ledState ? 'bg-green-500 animate-pulse-glow border-green-400 shadow-[0_0_40px_rgba(34,197,94,0.6)]' : 'bg-green-950 border-slate-700'}`}>
+                                    <div className="w-6 h-6 bg-white opacity-40 rounded-full absolute top-4 right-5 blur-sm"></div>
+                                </div>
+                                <span className="font-mono font-bold text-xs mt-3 text-slate-300 tracking-widest">OUTPUT Y</span>
+                            </div>
+
+                            <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible z-20">
+                                <Wire show={step >= 1} from={getPinPos(spec.pins.gnd)} to={POS_GND_SRC} color="#3b82f6" />
+                                <Wire show={step >= 2} from={getPinPos(spec.pins.vcc)} to={POS_VCC_SRC} color="#ef4444" />
+                                <Wire show={step >= 3} from={POS_SW_A} to={getPinPos(spec.pins.in1)} color="#fbbf24" />
+                                <Wire show={step >= 4 && spec.pins.in2} from={POS_SW_B} to={getPinPos(spec.pins.in2)} color="#fbbf24" />
+                                <Wire show={step >= 5} from={getPinPos(spec.pins.out)} to={POS_LED} color="#10b981" />
+                            </svg>
+
+                            <div className="absolute bottom-4 right-4 bg-slate-900/80 backdrop-blur px-3 py-2 rounded border border-slate-600 flex gap-2 z-30">
+                                <button onClick={() => { setStep(0); setIsPlaying(true); setAnimRow(-1); }} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded font-bold text-xs flex items-center gap-2 transition-all hover:shadow-[0_0_15px_rgba(99,102,241,0.5)]">
+                                    <Play size={14} /> {step === steps.length ? 'Re-Simulate' : 'Auto-Wire'}
+                                </button>
+                            </div>
+                        </div>
+                        <div className="mt-3 text-center font-mono text-xs text-emerald-400 bg-emerald-950/30 border border-emerald-900/50 p-2 rounded">
+                            STATUS: {step < steps.length ? steps[step].text : "SYSTEM ACTIVE - ANALYZING TRUTH TABLE..."}
+                        </div>
+                    </div>
+
+                    <div className={`glass-panel rounded-2xl p-6 flex flex-col shadow-2xl transition-all duration-500 ${step >= 6 ? 'opacity-100 translate-x-0' : 'opacity-50 translate-x-4 grayscale'}`}>
+                        <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><Activity className="text-emerald-400"/> Logic Analyzer</h3>
+                        <p className="text-slate-400 text-sm mb-4">{spec.desc}</p>
+                        
+                        <div className="flex-1 overflow-hidden rounded-lg border border-slate-700 bg-[#0f172a]">
+                            <table className="w-full text-sm text-left">
+                                <thead className="text-xs text-slate-400 uppercase bg-slate-800/80 border-b border-slate-700">
+                                    <tr>
+                                        <th className="px-4 py-3 font-mono">IN A</th>
+                                        {spec.pins.in2 && <th className="px-4 py-3 font-mono">IN B</th>}
+                                        <th className="px-4 py-3 font-mono text-right">OUT</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {spec.table.map((row, idx) => (
+                                        <tr key={idx} className={`transition-all duration-300 border-b border-slate-800 ${animRow === idx ? 'bg-indigo-600/30 text-white scale-[1.02] border-l-4 border-l-indigo-500' : 'text-slate-400 hover:bg-slate-800/50'}`}>
+                                            <td className="px-4 py-3 font-mono">{row.i[0]}</td>
+                                            {spec.pins.in2 && <td className="px-4 py-3 font-mono">{row.i[1]}</td>}
+                                            <td className="px-4 py-3 font-bold text-right">
+                                                <span className={`px-2 py-0.5 rounded text-xs ${row.o ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>{row.o ? 'HIGH' : 'LOW'}</span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <div className="mt-4 p-4 bg-black/30 rounded-lg border border-slate-700 min-h-[80px]">
+                            <h4 className="text-[10px] text-slate-500 font-bold uppercase mb-1 tracking-widest">Step-by-Step Explanation</h4>
+                            {animRow !== -1 ? (
+                                <p className="text-emerald-300 font-mono text-sm animate-fade-in">
+                                    <ArrowRight className="inline w-3 h-3 mr-1"/> {spec.table[animRow].exp}
+                                </p>
+                            ) : (
+                                <p className="text-slate-600 text-xs italic">Waiting for simulation start...</p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const BinaryLab = ({ onExit }) => {
+            const [numA, setNumA] = useState(5); // 0101
+            const [numB, setNumB] = useState(3); // 0011
+            const [mode, setMode] = useState('add'); // add or sub
+            const [animStep, setAnimStep] = useState(0);
+
+            const toBin = (n) => n.toString(2).padStart(4, '0').split('').map(Number);
+            
+            const toggleBit = (setter, val, idx) => {
+                const mask = 1 << (3 - idx);
+                setter(val ^ mask);
+            };
+
+            const bitsA = toBin(numA);
+            const bitsB = toBin(numB);
+            const result = mode === 'add' ? (numA + numB) : (numA - numB);
+            const bitsRes = mode === 'add' 
+                ? (numA+numB).toString(2).padStart(5,'0').split('').map(Number) 
+                : (Math.max(0, numA-numB)).toString(2).padStart(4,'0').split('').map(Number);
+
+            useEffect(() => {
+                const t = setInterval(() => setAnimStep(s => (s + 1) % 6), 1500);
+                return () => clearInterval(t);
+            }, []);
+
+            return (
+                <div className="max-w-5xl mx-auto p-6 animate-fade-in">
+                    <div className="flex justify-between items-center mb-8">
+                        <div>
+                            <h2 className="text-4xl font-bold text-white flex items-center gap-3">
+                                <Binary className="text-emerald-400 w-8 h-8"/> Binary Arithmetic Lab
+                            </h2>
+                            <p className="text-slate-400 mt-1">Interactive 4-Bit ALU Visualization</p>
+                        </div>
+                        <button onClick={onExit} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 text-sm font-bold border border-slate-600 transition-colors">Exit Lab</button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+                        <div className="md:col-span-4 space-y-6">
+                            <div className="glass-panel p-6 rounded-2xl">
+                                <label className="block text-slate-400 text-xs font-bold uppercase mb-4 tracking-widest">Operation Mode</label>
+                                <div className="flex bg-slate-950/50 p-1 rounded-lg border border-slate-800">
+                                    <button onClick={() => setMode('add')} className={`flex-1 py-2 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-all ${mode==='add' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                                        <Plus size={16}/> Addition
+                                    </button>
+                                    <button onClick={() => setMode('sub')} className={`flex-1 py-2 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-all ${mode==='sub' ? 'bg-rose-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                                        <Minus size={16}/> Subtraction
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="glass-panel p-6 rounded-2xl">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h3 className="text-white font-bold">Input Registers</h3>
+                                    <button onClick={() => {setNumA(0); setNumB(0)}} className="text-xs text-slate-500 hover:text-white flex items-center gap-1"><RefreshCw size={12}/> Clear</button>
+                                </div>
+                                
+                                <div className="mb-6">
+                                    <div className="flex justify-between text-xs text-slate-500 mb-2 font-mono"><span>REG A ({numA})</span><span>MSB ... LSB</span></div>
+                                    <div className="flex gap-2">
+                                        {bitsA.map((b, i) => (
+                                            <button key={i} onClick={() => toggleBit(setNumA, numA, i)} className={`flex-1 h-12 rounded-lg font-mono text-xl font-bold border-b-4 transition-all active:scale-95 ${b ? 'bg-emerald-600 border-emerald-800 text-white shadow-[0_0_10px_rgba(5,150,105,0.4)]' : 'bg-slate-800 border-slate-950 text-slate-600 hover:bg-slate-700'}`}>
+                                                {b}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex justify-between text-xs text-slate-500 mb-2 font-mono"><span>REG B ({numB})</span></div>
+                                    <div className="flex gap-2">
+                                        {bitsB.map((b, i) => (
+                                            <button key={i} onClick={() => toggleBit(setNumB, numB, i)} className={`flex-1 h-12 rounded-lg font-mono text-xl font-bold border-b-4 transition-all active:scale-95 ${b ? 'bg-blue-600 border-blue-800 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]' : 'bg-slate-800 border-slate-950 text-slate-600 hover:bg-slate-700'}`}>
+                                                {b}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="md:col-span-8 glass-panel rounded-3xl p-8 relative overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950">
+                            <div className="absolute inset-0 opacity-20" style={{backgroundImage: 'radial-gradient(#475569 1px, transparent 1px)', backgroundSize: '30px 30px'}}></div>
+                            
+                            <div className="relative z-10 w-full max-w-md">
+                                <div className="flex justify-between text-slate-500 font-mono text-xs mb-2 px-4 tracking-widest uppercase">
+                                    <span>carry/borrow bits</span>
+                                </div>
+                                
+                                <div className="flex justify-end gap-4 mb-4 px-4 h-8">
+                                    {[4,3,2,1,0].map(i => (
+                                        <div key={i} className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold font-mono transition-all duration-500 ${animStep === 5-i ? (mode==='add'?'bg-yellow-500 text-black scale-110 shadow-[0_0_15px_orange]':'bg-rose-500 text-white scale-110 shadow-[0_0_15px_red]') : 'bg-slate-800/50 text-slate-700 border border-slate-700'}`}>
+                                            {animStep === 5-i ? (mode==='add'?'1':'B') : '0'}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="bg-slate-800/30 rounded-2xl p-8 border border-white/5 backdrop-blur-sm space-y-4 shadow-2xl">
+                                    <div className="flex justify-between items-center border-b border-white/5 pb-4">
+                                        <span className="text-slate-400 font-mono text-3xl tracking-[0.5em]">{bitsA.join('')}</span>
+                                        <span className="text-emerald-500 text-sm font-bold font-mono bg-emerald-500/10 px-2 py-1 rounded">DEC: {numA}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center border-b border-white/5 pb-4 relative">
+                                        <span className="absolute -left-8 text-slate-500 font-bold text-2xl">{mode==='add'?'+':'-'}</span>
+                                        <span className="text-slate-400 font-mono text-3xl tracking-[0.5em]">{bitsB.join('')}</span>
+                                        <span className="text-blue-500 text-sm font-bold font-mono bg-blue-500/10 px-2 py-1 rounded">DEC: {numB}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center pt-4">
+                                        <span className={`font-mono text-4xl tracking-[0.4em] font-bold ${mode==='add'?'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]':'text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,0.5)]'}`}>
+                                            {mode === 'add' ? bitsRes.join('') : bitsRes.join('')}
+                                        </span>
+                                        <span className="text-white text-xl font-bold font-mono">= {result}</span>
+                                    </div>
+                                </div>
+
+                                <div className="mt-8 text-center">
+                                    <p className="text-slate-400 text-xs font-mono uppercase tracking-widest animate-pulse">
+                                        {mode === 'add' 
+                                            ? "// Visualizing ripple-carry addition..." 
+                                            : "// Visualizing borrow propagation..."}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const WebProgramming = () => {
+            const [lang, setLang] = useState('HTML');
+            const [activeItem, setActiveItem] = useState(WEB_DATA['HTML'].examples[0]);
+            const [mode, setMode] = useState('learn');
+            const [quizScore, setQuizScore] = useState(0);
+            const [qIndex, setQIndex] = useState(0);
+
+            const handleQuizAns = (ansIdx) => {
+                if (ansIdx === WEB_DATA[lang].quiz[qIndex].a) setQuizScore(s => s+1);
+                if (qIndex < WEB_DATA[lang].quiz.length - 1) setQIndex(q => q+1);
+                else alert(`Section Complete! Score: ${quizScore + (ansIdx === WEB_DATA[lang].quiz[qIndex].a ? 1 : 0)}`);
+            };
+
+            return (
+                <div className="max-w-6xl mx-auto p-6 space-y-6">
+                    <div className="flex flex-col md:flex-row justify-between items-center gap-4 glass-panel p-4 rounded-2xl">
+                        <div className="flex gap-2">
+                            {['HTML', 'CSS', 'JS'].map(l => (
+                                <button 
+                                    key={l} 
+                                    onClick={() => { setLang(l); setActiveItem(WEB_DATA[l].examples[0]); setMode('learn'); }}
+                                    className={`px-6 py-2 rounded-xl font-bold transition-all ${lang === l ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg scale-105 border border-emerald-500/50' : 'bg-slate-800/50 text-slate-400 hover:bg-slate-700 border border-transparent'}`}
+                                >
+                                    {l}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex gap-2 bg-slate-950/50 p-1 rounded-xl border border-slate-800">
+                            <button onClick={() => setMode('learn')} className={`p-2 rounded-lg transition-all ${mode==='learn' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}><BookOpen size={20}/></button>
+                            <button onClick={() => {setMode('quiz'); setQIndex(0); setQuizScore(0);}} className={`p-2 rounded-lg transition-all ${mode==='quiz' ? 'bg-amber-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}><Trophy size={20}/></button>
+                        </div>
+                    </div>
+
+                    {mode === 'learn' ? (
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <div className="lg:col-span-3 glass-panel rounded-xl overflow-hidden max-h-[600px] overflow-y-auto">
+                                <div className="p-4 bg-slate-900/80 border-b border-slate-700 font-bold text-slate-200 sticky top-0 backdrop-blur-md">
+                                    {WEB_DATA[lang].title} Dictionary
+                                </div>
+                                {WEB_DATA[lang].examples.map(ex => (
+                                    <button 
+                                        key={ex.id}
+                                        onClick={() => setActiveItem(ex)}
+                                        className={`w-full text-left p-3 border-b border-slate-800/50 text-sm hover:bg-slate-800 transition-all ${activeItem.id === ex.id ? 'bg-slate-800 border-l-4 border-l-emerald-500 text-emerald-400 font-medium' : 'text-slate-400'}`}
+                                    >
+                                        {ex.title}
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="lg:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="glass-panel rounded-xl flex flex-col shadow-xl overflow-hidden">
+                                    <div className="p-3 border-b border-slate-700 flex justify-between items-center bg-[#0d1117]">
+                                        <span className="text-xs font-mono text-blue-400 flex items-center gap-2"><Terminal size={14}/> EDITOR</span>
+                                    </div>
+                                    <textarea 
+                                        value={activeItem.code} 
+                                        readOnly 
+                                        className="w-full h-full bg-[#0d1117] p-4 font-mono text-sm text-blue-300 resize-none focus:outline-none" 
+                                    />
+                                    <div className="p-4 bg-slate-800/50 text-slate-400 text-sm border-t border-slate-700">
+                                        <p><strong className="text-white">Note:</strong> {activeItem.desc}</p>
+                                    </div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-slate-600 overflow-hidden flex flex-col relative shadow-2xl">
+                                    <div className="p-2 bg-slate-100 border-b border-slate-300 flex items-center gap-2">
+                                        <div className="flex gap-1.5"><div className="w-3 h-3 rounded-full bg-red-500"></div><div className="w-3 h-3 rounded-full bg-yellow-500"></div><div className="w-3 h-3 rounded-full bg-green-500"></div></div>
+                                        <span className="text-xs text-slate-500 ml-2 font-mono">localhost:3000</span>
+                                    </div>
+                                    <div className="flex-1 p-8 flex items-center justify-center relative bg-white">
+                                        <div className="absolute inset-0 opacity-5" style={{backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '10px 10px'}}></div>
+                                        
+                                        <div className="relative z-10 transform scale-110 transition-transform">
+                                            {lang === 'JS' ? (
+                                                <div className="text-center">
+                                                    <p className="text-slate-500 text-xs mb-4 font-mono bg-slate-100 p-1 rounded">// Console Output</p>
+                                                    <div className="text-emerald-600 font-bold font-mono" dangerouslySetInnerHTML={{ __html: activeItem.code }} />
+                                                </div>
+                                            ) : (
+                                                <div className="text-slate-800" dangerouslySetInnerHTML={{ __html: activeItem.code }} />
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="max-w-2xl mx-auto glass-panel rounded-2xl p-8 shadow-2xl animate-fade-in">
+                            <div className="flex justify-between mb-8">
+                                <span className="text-slate-400 font-mono">Question {qIndex + 1} / {WEB_DATA[lang].quiz.length}</span>
+                                <span className="text-emerald-400 font-bold">Score: {quizScore}</span>
+                            </div>
+                            <h3 className="text-2xl font-bold text-white mb-8 leading-tight">{WEB_DATA[lang].quiz[qIndex].q}</h3>
+                            <div className="grid gap-4">
+                                {WEB_DATA[lang].quiz[qIndex].opts.map((opt, idx) => (
+                                    <button 
+                                        key={idx}
+                                        onClick={() => handleQuizAns(idx)}
+                                        className="text-left p-5 bg-slate-800/50 rounded-xl hover:bg-emerald-600/90 transition-all text-slate-200 font-medium border border-slate-700 hover:border-emerald-400 hover:scale-[1.02] hover:shadow-lg"
+                                    >
+                                        {opt}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const MathematicsModule = () => {
+            const [problemId, setProblemId] = useState('solar');
+            const [step, setStep] = useState(0);
+
+            const PROBLEMS = [
+                { id: 'solar', title: 'Solar Panel Area', icon: <Sun size={20}/>, desc: 'Calculate trapezoidal roof area for PV installation.' },
+                { id: 'water', title: 'Rainwater Volume', icon: <Droplets size={20}/>, desc: 'Calculate cylindrical tank capacity.' },
+                { id: 'wind', title: 'Turbine Efficiency', icon: <Wind size={20}/>, desc: 'Calculate swept area of rotor blades.' }
+            ];
+
+            const renderProblem = () => {
+                switch(problemId) {
+                    case 'solar': return (
+                        <div className="grid md:grid-cols-2 gap-12 items-center animate-fade-in">
+                            <div className="bg-white rounded-2xl p-8 aspect-video relative flex items-center justify-center overflow-hidden shadow-2xl border-4 border-slate-200">
+                                <svg viewBox="0 0 400 300" className="w-full h-full">
+                                    <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#333" /></marker></defs>
+                                    <rect x="50" y="100" width="200" height="150" fill={step >= 1 ? "#bae6fd" : "none"} stroke="#2563eb" strokeWidth="3" className="transition-all duration-1000" />
+                                    {step >= 1 && <text x="150" y="180" textAnchor="middle" className="text-xs fill-blue-800 font-bold">Rect (20x15)</text>}
+                                    <path d="M 250 100 L 350 250 L 250 250 Z" fill={step >= 2 ? "#bbf7d0" : "none"} stroke="#16a34a" strokeWidth="3" className="transition-all duration-1000" />
+                                    {step >= 2 && <text x="280" y="200" textAnchor="middle" className="text-xs fill-green-800 font-bold">Tri (0.5x10x15)</text>}
+                                    <line x1="30" y1="100" x2="30" y2="250" stroke="#333" strokeWidth="1" markerEnd="url(#arrow)" markerStart="url(#arrow)" />
+                                    <text x="10" y="175" className="text-xs font-mono">h=15m</text>
+                                    <text x="140" y="285" className="text-xs font-mono">w=20m</text>
+                                    <text x="290" y="285" className="text-xs font-mono">b=10m</text>
+                                </svg>
+                            </div>
+                            <div className="space-y-6">
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-blue-500 transition-all duration-500 ${step>=1?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-blue-400 font-bold uppercase text-xs tracking-widest mb-1">Step 1: Rectangle</h4><p className="text-2xl text-white font-mono">20m × 15m = 300m²</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-green-500 transition-all duration-500 ${step>=2?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-green-400 font-bold uppercase text-xs tracking-widest mb-1">Step 2: Triangle</h4><p className="text-2xl text-white font-mono">0.5 × 10m × 15m = 75m²</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-yellow-500 transition-all duration-500 ${step>=3?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-yellow-400 font-bold uppercase text-xs tracking-widest mb-1">Step 3: Total Area</h4><p className="text-3xl text-emerald-400 font-mono font-bold drop-shadow-[0_0_10px_rgba(52,211,153,0.5)]">375m²</p></div>
+                            </div>
+                        </div>
+                    );
+                    case 'water': return (
+                        <div className="grid md:grid-cols-2 gap-12 items-center animate-fade-in">
+                            <div className="bg-white rounded-2xl p-8 aspect-video relative flex items-center justify-center overflow-hidden shadow-2xl border-4 border-slate-200">
+                                <svg viewBox="0 0 300 300" className="w-full h-full">
+                                    <ellipse cx="150" cy="250" rx="60" ry="20" fill="#94a3b8" stroke="#334155" strokeWidth="2" />
+                                    <path d="M 90 250 L 90 100" stroke="#334155" strokeWidth="2" />
+                                    <path d="M 210 250 L 210 100" stroke="#334155" strokeWidth="2" />
+                                    <ellipse cx="150" cy="100" rx="60" ry="20" fill={step >= 1 ? "#bae6fd" : "none"} stroke="#0ea5e9" strokeWidth="2" />
+                                    {step >= 2 && <path d="M 90 250 L 90 100 A 60 20 0 0 1 210 100 L 210 250 A 60 20 0 0 1 90 250" fill="#0ea5e9" fillOpacity="0.5" className="transition-all duration-1000" />}
+                                    <line x1="150" y1="100" x2="210" y2="100" stroke="#dc2626" strokeWidth="2" />
+                                    <text x="170" y="90" className="text-xs fill-red-600 font-bold">r=2m</text>
+                                    <line x1="230" y1="100" x2="230" y2="250" stroke="#333" strokeWidth="1" />
+                                    <text x="240" y="180" className="text-xs font-mono">h=5m</text>
+                                </svg>
+                            </div>
+                            <div className="space-y-6">
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-blue-500 transition-all duration-500 ${step>=1?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-blue-400 font-bold uppercase text-xs tracking-widest mb-1">Step 1: Base Area (πr²)</h4><p className="text-2xl text-white font-mono">3.14 × 2² = 12.56m²</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-cyan-500 transition-all duration-500 ${step>=2?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-cyan-400 font-bold uppercase text-xs tracking-widest mb-1">Step 2: Volume (Area × h)</h4><p className="text-2xl text-white font-mono">12.56 × 5 = 62.8m³</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-yellow-500 transition-all duration-500 ${step>=3?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-yellow-400 font-bold uppercase text-xs tracking-widest mb-1">Step 3: Liters (x1000)</h4><p className="text-3xl text-emerald-400 font-mono font-bold drop-shadow-[0_0_10px_rgba(52,211,153,0.5)]">62,800 Liters</p></div>
+                            </div>
+                        </div>
+                    );
+                    case 'wind': return (
+                        <div className="grid md:grid-cols-2 gap-12 items-center animate-fade-in">
+                            <div className="bg-white rounded-2xl p-8 aspect-video relative flex items-center justify-center overflow-hidden shadow-2xl border-4 border-slate-200">
+                                <svg viewBox="0 0 300 300" className="w-full h-full">
+                                    <circle cx="150" cy="150" r="80" fill={step>=1 ? "#ecfccb" : "none"} stroke="#84cc16" strokeDasharray="4" />
+                                    <g transform={`rotate(${step*120} 150 150)`} className="transition-transform duration-1000">
+                                        <rect x="145" y="150" width="10" height="100" fill="#475569" transform="rotate(180 150 150)" />
+                                        <path d="M 150 150 L 150 50" stroke="#333" strokeWidth="5" />
+                                        <path d="M 150 150 L 236 200" stroke="#333" strokeWidth="5" />
+                                        <path d="M 150 150 L 64 200" stroke="#333" strokeWidth="5" />
+                                        <circle cx="150" cy="150" r="10" fill="#333" />
+                                    </g>
+                                    <line x1="150" y1="150" x2="230" y2="150" stroke="#dc2626" strokeWidth="2" />
+                                    <text x="180" y="140" className="text-xs fill-red-600 font-bold">r=40m</text>
+                                </svg>
+                            </div>
+                            <div className="space-y-6">
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-lime-500 transition-all duration-500 ${step>=1?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-lime-400 font-bold uppercase text-xs tracking-widest mb-1">Step 1: Rotor Radius</h4><p className="text-2xl text-white font-mono">Blade Length = 40m</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-green-500 transition-all duration-500 ${step>=2?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-green-400 font-bold uppercase text-xs tracking-widest mb-1">Step 2: Swept Area (πr²)</h4><p className="text-2xl text-white font-mono">3.14 × 40² = 5,024m²</p></div>
+                                <div className={`glass-panel p-6 rounded-xl border-l-4 border-yellow-500 transition-all duration-500 ${step>=3?'opacity-100 translate-x-0':'opacity-30 -translate-x-4'}`}><h4 className="text-yellow-400 font-bold uppercase text-xs tracking-widest mb-1">Step 3: Max Power Coeff</h4><p className="text-3xl text-emerald-400 font-mono font-bold drop-shadow-[0_0_10px_rgba(52,211,153,0.5)]">Betz Limit: 59.3%</p></div>
+                            </div>
+                        </div>
+                    );
+                }
+            };
+
+            return (
+                <div className="max-w-5xl mx-auto p-6">
+                    <div className="flex justify-between items-end mb-8">
+                        <div>
+                            <h2 className="text-3xl font-bold text-white mb-2">Applied Mathematics</h2>
+                            <p className="text-slate-400">Solve environmental engineering problems step-by-step.</p>
+                        </div>
+                        <div className="flex gap-2 bg-slate-950/50 p-1 rounded-xl border border-slate-800">
+                            {PROBLEMS.map(p => (
+                                <button key={p.id} onClick={() => { setProblemId(p.id); setStep(0); }} className={`p-3 rounded-lg transition-all ${problemId === p.id ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>
+                                    {p.icon}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    
+                    {renderProblem()}
+
+                    <div className="flex gap-4 mt-8 justify-center">
+                        <button disabled={step===0} onClick={() => setStep(s=>s-1)} className="px-6 py-3 rounded-lg glass-panel hover:bg-white/5 disabled:opacity-50 font-bold transition-colors">
+                            <ArrowLeft size={18} className="inline mr-2"/> Previous
+                        </button>
+                        <button disabled={step===3} onClick={() => setStep(s=>s+1)} className="px-8 py-3 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold hover:shadow-[0_0_20px_rgba(16,185,129,0.4)] transition-all disabled:opacity-50 disabled:shadow-none transform hover:scale-105">
+                            {step < 3 ? 'Next Step' : 'Problem Solved'} <ArrowRight size={18} className="inline ml-2"/>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        function GreenTechAcademy() {
+            const [page, setPage] = useState('home');
+            const [subject, setSubject] = useState(null);
+            const [comp, setComp] = useState(null);
+            const [showBinary, setShowBinary] = useState(false);
+
+            const goHome = () => { setPage('home'); setSubject(null); setComp(null); setShowBinary(false); };
+
+            const HomePage = () => (
+                <div className="max-w-7xl mx-auto px-6 py-12">
+                <h1 className="text-7xl font-extrabold text-center bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 bg-clip-text text-transparent mb-6 animate-fade-in drop-shadow-lg pb-2">GreenTech Laboratory</h1>
+                <p className="text-center text-slate-400 mb-16 max-w-2xl mx-auto text-xl font-light">Advanced interactive simulation environment for environmental engineering and digital logic.</p>
+                <div className="grid md:grid-cols-3 gap-8">
+                    {TOPICS.map(t => (
+                    <div key={t.id} onClick={() => { setSubject(t.id); setPage('subject'); }} className="glass-card p-8 rounded-3xl cursor-pointer group hover:-translate-y-2 relative overflow-hidden">
+                        <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-br ${t.color} opacity-10 blur-3xl rounded-full -mr-10 -mt-10`}></div>
+                        <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${t.color} flex items-center justify-center text-white mb-6 shadow-lg group-hover:scale-110 transition-transform`}>{t.icon}</div>
+                        <h2 className="text-3xl font-bold text-white mb-3">{t.title}</h2>
+                        <p className="text-slate-400 leading-relaxed">{t.description}</p>
+                        <div className="mt-6 flex items-center text-emerald-400 font-bold text-sm opacity-0 group-hover:opacity-100 transition-opacity transform translate-y-2 group-hover:translate-y-0">
+                            Enter Module <ArrowRight size={16} className="ml-2"/>
+                        </div>
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+
+            const DigitalPage = () => (
+                <div className="max-w-7xl mx-auto px-6 py-8 animate-fade-in">
+                <div className="flex justify-between items-center mb-8">
+                    <button onClick={() => {setComp(null); setShowBinary(false);}} className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors bg-slate-800/50 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500"><RotateCcw size={16}/> Return to Shelf</button>
+                </div>
+                
+                {!comp && !showBinary ? (
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                        {/* Binary Logic Gate Card */}
+                        <button onClick={() => setShowBinary(true)} className="col-span-2 bg-gradient-to-br from-emerald-900/80 to-slate-900 p-8 rounded-2xl border border-emerald-700/50 hover:border-emerald-400 text-left group transition-all shadow-lg hover:shadow-[0_0_30px_rgba(16,185,129,0.2)] relative overflow-hidden">
+                            <div className="absolute right-0 top-0 w-48 h-48 bg-emerald-500/20 rounded-full blur-3xl -mr-10 -mt-10"></div>
+                            <div className="relative z-10">
+                                <span className="text-emerald-400 font-mono text-xs block mb-3 font-bold tracking-widest border border-emerald-500/30 bg-emerald-500/10 w-fit px-2 py-1 rounded">ADVANCED MODULE</span>
+                                <span className="text-3xl font-bold text-white block mb-3">Binary Arithmetic Lab</span>
+                                <span className="text-sm text-slate-300 block max-w-md leading-relaxed">Learn binary addition & subtraction with animated 4-bit ALU visualization. Interactive registers and carry-bit analysis.</span>
+                                <div className="mt-6 flex items-center gap-2 text-white font-bold text-sm group-hover:translate-x-2 transition-transform bg-emerald-600 w-fit px-4 py-2 rounded-lg hover:bg-emerald-500 shadow-lg">
+                                    Enter Lab <ArrowRight size={16}/>
+                                </div>
+                            </div>
+                        </button>
+
+                        {Object.keys(COMPONENT_SPECS).map(k => (
+                            <button key={k} onClick={() => setComp(k)} className="glass-card p-6 rounded-2xl text-left group relative overflow-hidden">
+                                <div className="absolute top-2 right-2 text-slate-700 group-hover:text-slate-600"><Cpu size={48} strokeWidth={1}/></div>
+                                <span className="text-blue-400 font-mono text-xs block mb-2 font-bold">{COMPONENT_SPECS[k].ic}</span>
+                                <span className="text-xl font-bold text-white block group-hover:text-blue-300 transition-colors">{COMPONENT_SPECS[k].name}</span>
+                                <span className="text-xs text-slate-500 mt-3 block border-t border-slate-700 pt-2">{COMPONENT_SPECS[k].type === 'ff' ? 'Sequential Logic (Memory)' : 'Combinational Logic'}</span>
+                            </button>
+                        ))}
+                    </div>
+                ) : showBinary ? (
+                    <BinaryLab onExit={() => setShowBinary(false)} />
+                ) : (
+                    <div className="grid xl:grid-cols-12 gap-8">
+                        <div className="xl:col-span-4 space-y-6">
+                            <div className="glass-panel rounded-2xl overflow-hidden border border-white/10">
+                                <LogicGate3D icModel={COMPONENT_SPECS[comp].ic} />
+                            </div>
+                            <div className="glass-panel p-6 rounded-2xl">
+                                <h3 className="text-2xl font-bold text-white">{COMPONENT_SPECS[comp].name}</h3>
+                                <p className="text-slate-400 mt-2 leading-relaxed">{COMPONENT_SPECS[comp].desc}</p>
+                                <div className="mt-4 flex gap-2">
+                                    <span className="text-xs bg-blue-500/10 text-blue-300 px-2 py-1 rounded border border-blue-500/30 font-mono">DIP-14</span>
+                                    <span className="text-xs bg-purple-500/10 text-purple-300 px-2 py-1 rounded border border-purple-500/30 font-mono">TTL 5V</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="xl:col-span-8">
+                            <TrainerKit componentKey={comp} onComplete={() => {}} />
+                        </div>
+                    </div>
+                )}
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen text-slate-200 selection:bg-emerald-500/30">
+                <nav className="border-b border-white/10 sticky top-0 z-50 backdrop-blur-md bg-[#030712]/70">
+                    <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+                        <div onClick={goHome} className="flex items-center gap-3 cursor-pointer group">
+                            <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-2 rounded-lg text-white shadow-[0_0_15px_rgba(16,185,129,0.4)] group-hover:shadow-[0_0_25px_rgba(16,185,129,0.6)] transition-all"><Zap size={20} fill="currentColor"/></div>
+                            <span className="font-bold text-2xl tracking-tight text-white">GreenTech<span className="text-emerald-400">Lab</span></span>
+                        </div>
+                        {subject && <span className="px-4 py-1.5 glass-panel rounded-full text-sm text-white flex items-center gap-2 animate-fade-in shadow-lg"><span className={`w-2 h-2 rounded-full bg-gradient-to-r ${TOPICS.find(t=>t.id===subject).color}`}></span>{TOPICS.find(t=>t.id===subject).title}</span>}
+                    </div>
+                </nav>
+                
+                <main>
+                    {!subject && <HomePage />}
+                    {subject === 'digital' && <DigitalPage />}
+                    {subject === 'web' && <WebProgramming />}
+                    {subject === 'math' && <MathematicsModule />}
+                </main>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<GreenTechAcademy />);
+    </script>
+</body>
+</html>
